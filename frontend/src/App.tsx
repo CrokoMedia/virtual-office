@@ -12,6 +12,7 @@ function App() {
   const setAIOSConnected = useWebSocketStore((state) => state.setAIOSConnected);
   const updateAgentStatus = useWebSocketStore((state) => state.updateAgentStatus);
   const setCurrentProject = useWebSocketStore((state) => state.setCurrentProject);
+  const addActivity = useWebSocketStore((state) => state.addActivity);
 
   const connect = useCallback(() => {
     setConnectionStatus('connecting');
@@ -55,7 +56,7 @@ function App() {
 
       onAgentActivity: (data) => {
         console.log('Agent activity:', data);
-        // Activity will be handled in Story 2.x
+        addActivity(data);
       },
 
       onInitialState: (data) => {
@@ -72,6 +73,7 @@ function App() {
     setAIOSConnected,
     updateAgentStatus,
     setCurrentProject,
+    addActivity,
   ]);
 
   useEffect(() => {

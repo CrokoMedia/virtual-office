@@ -1,6 +1,8 @@
 import React from 'react';
 import type { Agent, AgentRole } from '@virtual-office/shared';
 import { MonitorDot, Armchair } from 'lucide-react';
+import { ActivityFeed } from './ActivityFeed';
+import { useWebSocketStore } from '../store/websocket';
 
 interface AgentWorkspaceProps {
   agent: Agent;
@@ -40,6 +42,9 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({ agent }) => {
   const isOnline = agent.status === 'online';
   const roleColor = ROLE_COLORS[agent.role];
   const roleIcon = ROLE_ICONS[agent.role];
+
+  // Get activities from store
+  const activities = useWebSocketStore((state) => state.activities[agent.id] || []);
 
   // Tooltip message
   const tooltipMessage = isOnline
@@ -84,18 +89,20 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({ agent }) => {
       {/* Workspace Visual */}
       <div className="space-y-3">
         {/* Desk with Monitor */}
-        <div className="h-16 bg-surface-secondary rounded-md flex items-center justify-center relative overflow-hidden">
-          {/* Monitor */}
+        <div className="h-24 bg-surface-secondary rounded-md relative overflow-hidden">
+          {/* Monitor Screen */}
           <div
-            className={`absolute inset-2 rounded-sm flex items-center justify-center transition-all duration-slow motion-reduce:transition-none ${
-              isOnline ? `${roleColor} bg-opacity-20` : 'bg-surface-tertiary'
+            className={`absolute inset-2 rounded-sm overflow-hidden transition-all duration-slow motion-reduce:transition-none ${
+              isOnline ? 'bg-[#1e1e1e]' : 'bg-surface-tertiary'
             }`}
           >
-            <MonitorDot
-              className={`w-8 h-8 transition-all duration-slow motion-reduce:transition-none ${
-                isOnline ? 'text-text-primary' : 'text-text-disabled'
-              }`}
-            />
+            {isOnline ? (
+              <ActivityFeed activities={activities} maxItems={5} />
+            ) : (
+              <div className="h-full flex items-center justify-center">
+                <MonitorDot className="w-8 h-8 text-text-disabled" />
+              </div>
+            )}
           </div>
         </div>
 

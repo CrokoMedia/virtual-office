@@ -1,6 +1,15 @@
 import { create } from 'zustand';
-import type { Agent, AgentStatus } from '@virtual-office/shared';
+import type { Agent, AgentStatus, AgentActivityEvent } from '@virtual-office/shared';
 import type { ConnectionStatus } from '../services/websocket';
+
+interface ActivityItem {
+  id: string;
+  agent_id: string;
+  activity_type: 'code' | 'command' | 'file_operation' | 'tool_call';
+  content: string;
+  timestamp: Date;
+  file_path?: string;
+}
 
 interface WebSocketState {
   // Connection state
@@ -10,6 +19,9 @@ interface WebSocketState {
 
   // Agents state
   agents: Record<string, Agent>;
+
+  // Activities state (max 50 per agent for performance)
+  activities: Record<string, ActivityItem[]>;
 
   // Current project
   currentProjectId: string | null;
@@ -21,6 +33,7 @@ interface WebSocketState {
   setCurrentProject: (projectId: string) => void;
   updateAgentStatus: (agentId: string, status: AgentStatus) => void;
   setAgents: (agents: Agent[]) => void;
+  addActivity: (activity: AgentActivityEvent) => void;
   reset: () => void;
 }
 
@@ -38,12 +51,15 @@ const INITIAL_AGENTS: Agent[] = [
   { id: 'marketing-1', name: 'Marketing Squad', role: 'marketing', status: 'offline' },
 ];
 
+const MAX_ACTIVITIES_PER_AGENT = 50;
+
 export const useWebSocketStore = create<WebSocketState>((set) => ({
   // Initial state
   connectionStatus: 'disconnected',
   aiosConnected: false,
   error: null,
   agents: Object.fromEntries(INITIAL_AGENTS.map((agent) => [agent.id, agent])),
+  activities: {},
   currentProjectId: null,
 
   // Actions
@@ -72,12 +88,38 @@ export const useWebSocketStore = create<WebSocketState>((set) => ({
       agents: Object.fromEntries(agents.map((agent) => [agent.id, agent])),
     }),
 
+  addActivity: (activity) =>
+    set((state) => {
+      const agentActivities = state.activities[activity.agent_id] || [];
+      const newActivity: ActivityItem = {
+        id: `${activity.agent_id}-${Date.now()}-${Math.random()}`,
+        agent_id: activity.agent_id,
+        activity_type: activity.activity_type,
+        content: activity.content,
+        timestamp: new Date(activity.timestamp),
+        file_path: activity.file_path,
+      };
+
+      // Keep only last MAX_ACTIVITIES_PER_AGENT for performance
+      const updatedActivities = [...agentActivities, newActivity].slice(
+        -MAX_ACTIVITIES_PER_AGENT
+      );
+
+      return {
+        activities: {
+          ...state.activities,
+          [activity.agent_id]: updatedActivities,
+        },
+      };
+    }),
+
   reset: () =>
     set({
       connectionStatus: 'disconnected',
       aiosConnected: false,
       error: null,
       agents: Object.fromEntries(INITIAL_AGENTS.map((agent) => [agent.id, agent])),
+      activities: {},
       currentProjectId: null,
     }),
 }));

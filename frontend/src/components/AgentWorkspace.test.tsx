@@ -58,4 +58,33 @@ describe('AgentWorkspace', () => {
     // Role is replaced with spaces but not all hyphens become spaces in capitalize
     expect(screen.getByText(/ux design.*expert/i)).toBeInTheDocument();
   });
+
+  it('should show activity feed in monitor when online', () => {
+    const agent: Agent = {
+      id: 'dev-1',
+      name: 'Dex',
+      role: 'dev',
+      status: 'online',
+    };
+
+    render(<AgentWorkspace agent={agent} />);
+    // Monitor should have terminal background when online
+    const { container } = render(<AgentWorkspace agent={agent} />);
+    const monitor = container.querySelector('[class*="bg-[#1e1e1e]"]');
+    expect(monitor).toBeInTheDocument();
+  });
+
+  it('should show standby monitor when offline', () => {
+    const agent: Agent = {
+      id: 'dev-1',
+      name: 'Dex',
+      role: 'dev',
+      status: 'offline',
+    };
+
+    const { container } = render(<AgentWorkspace agent={agent} />);
+    // Monitor should show MonitorDot icon when offline
+    const monitorIcon = container.querySelector('svg.lucide-monitor-dot');
+    expect(monitorIcon).toBeInTheDocument();
+  });
 });
