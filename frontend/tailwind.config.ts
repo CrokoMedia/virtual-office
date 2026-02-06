@@ -86,12 +86,17 @@ export default {
       animation: {
         'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
         'slide-in': 'slideIn 0.35s ease-out',
+        'slide-in-right': 'slideInRight 0.35s ease-out',
         'slide-out': 'slideOut 0.3s ease-in',
         'fade-in': 'fadeIn 0.25s ease-out',
         'cursor-blink': 'cursorBlink 1s step-end infinite',
       },
       keyframes: {
         slideIn: {
+          from: { transform: 'translateX(100%)', opacity: '0' },
+          to: { transform: 'translateX(0)', opacity: '1' },
+        },
+        slideInRight: {
           from: { transform: 'translateX(100%)', opacity: '0' },
           to: { transform: 'translateX(0)', opacity: '1' },
         },

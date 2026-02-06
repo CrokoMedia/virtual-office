@@ -1,10 +1,25 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { AgentWorkspace } from './AgentWorkspace';
+import { AgentDetailPanel } from './AgentDetailPanel';
 import { useWebSocketStore } from '../store/websocket';
+import type { Agent } from '@virtual-office/shared';
 
 export const OfficeView: React.FC = () => {
   const agents = useWebSocketStore((state) => state.agents);
+  const activities = useWebSocketStore((state) => state.activities);
   const agentList = Object.values(agents);
+
+  const [selectedAgent, setSelectedAgent] = useState<Agent | null>(null);
+  const [isPanelOpen, setIsPanelOpen] = useState(false);
+
+  const handleAgentClick = (agent: Agent) => {
+    setSelectedAgent(agent);
+    setIsPanelOpen(true);
+  };
+
+  const handleClosePanel = () => {
+    setIsPanelOpen(false);
+  };
 
   return (
     <main className="min-h-screen bg-background p-6">
@@ -25,10 +40,22 @@ export const OfficeView: React.FC = () => {
           aria-label="Agent workspace grid"
         >
           {agentList.map((agent) => (
-            <AgentWorkspace key={agent.id} agent={agent} />
+            <AgentWorkspace
+              key={agent.id}
+              agent={agent}
+              onClick={() => handleAgentClick(agent)}
+            />
           ))}
         </div>
       </div>
+
+      {/* Agent Detail Panel */}
+      <AgentDetailPanel
+        agent={selectedAgent}
+        activities={selectedAgent ? activities[selectedAgent.id] || [] : []}
+        isOpen={isPanelOpen}
+        onClose={handleClosePanel}
+      />
     </main>
   );
 };

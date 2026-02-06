@@ -6,6 +6,7 @@ import { useWebSocketStore } from '../store/websocket';
 
 interface AgentWorkspaceProps {
   agent: Agent;
+  onClick?: () => void;
 }
 
 // Agent role color mapping (from UX architecture)
@@ -38,7 +39,7 @@ const ROLE_ICONS: Record<AgentRole, string> = {
   marketing: '📢',
 };
 
-export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({ agent }) => {
+export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({ agent, onClick }) => {
   const isOnline = agent.status === 'online';
   const roleColor = ROLE_COLORS[agent.role];
   const roleIcon = ROLE_ICONS[agent.role];
@@ -53,11 +54,19 @@ export const AgentWorkspace: React.FC<AgentWorkspaceProps> = ({ agent }) => {
 
   return (
     <div
-      className="relative p-4 bg-surface-primary rounded-lg border border-surface-secondary hover:border-surface-tertiary transition-all duration-normal group"
-      role="article"
-      aria-label={`${agent.name} workspace - ${agent.status}`}
+      className="relative p-4 bg-surface-primary rounded-lg border border-surface-secondary hover:border-surface-tertiary transition-all duration-normal group cursor-pointer"
+      role="button"
+      tabIndex={0}
+      aria-label={`${agent.name} workspace - ${agent.status}. Click to view details`}
       aria-live="polite"
       title={tooltipMessage}
+      onClick={onClick}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onClick?.();
+        }
+      }}
     >
       {/* Status Indicator */}
       <div className="absolute top-2 right-2">

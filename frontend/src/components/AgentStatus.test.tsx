@@ -53,7 +53,7 @@ describe('Agent Status Visualization (Story 1.4)', () => {
 
       render(<AgentWorkspace agent={agent} />);
 
-      const workspace = screen.getByRole('article');
+      const workspace = screen.getByRole('button');
       expect(workspace).toHaveAttribute('title', 'Dex - Active (dev)');
     });
   });
@@ -102,7 +102,7 @@ describe('Agent Status Visualization (Story 1.4)', () => {
 
       render(<AgentWorkspace agent={agent} />);
 
-      const workspace = screen.getByRole('article');
+      const workspace = screen.getByRole('button');
       expect(workspace).toHaveAttribute('title', 'Dex - Offline');
     });
   });
@@ -193,7 +193,7 @@ describe('Agent Status Visualization (Story 1.4)', () => {
 
       render(<AgentWorkspace agent={agent} />);
 
-      const workspace = screen.getByRole('article');
+      const workspace = screen.getByRole('button');
       expect(workspace).toHaveAttribute('aria-live', 'polite');
     });
 
