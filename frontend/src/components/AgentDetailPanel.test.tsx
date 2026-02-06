@@ -462,4 +462,117 @@ describe('AgentDetailPanel', () => {
       expect(screen.queryByText(/console.log/)).not.toBeInTheDocument();
     });
   });
+
+  describe('Activity Export', () => {
+    // Mock URL.createObjectURL and URL.revokeObjectURL
+    const mockCreateObjectURL = vi.fn(() => 'blob:mock-url');
+    const mockRevokeObjectURL = vi.fn();
+
+    beforeEach(() => {
+      global.URL.createObjectURL = mockCreateObjectURL;
+      global.URL.revokeObjectURL = mockRevokeObjectURL;
+      mockCreateObjectURL.mockClear();
+      mockRevokeObjectURL.mockClear();
+    });
+
+    it('shows export menu when export button is clicked', () => {
+      render(
+        <AgentDetailPanel
+          agent={mockAgent}
+          activities={mockActivities}
+          isOpen={true}
+          onClose={onClose}
+        />
+      );
+
+      const exportButton = screen.getByLabelText('Export activity log');
+      fireEvent.click(exportButton);
+
+      expect(screen.getByText('Export JSON')).toBeInTheDocument();
+      expect(screen.getByText('Export CSV')).toBeInTheDocument();
+    });
+
+    it('calls URL.createObjectURL when exporting JSON', () => {
+      render(
+        <AgentDetailPanel
+          agent={mockAgent}
+          activities={mockActivities}
+          isOpen={true}
+          onClose={onClose}
+        />
+      );
+
+      const exportButton = screen.getByLabelText('Export activity log');
+      fireEvent.click(exportButton);
+
+      const jsonButton = screen.getByText('Export JSON');
+      fireEvent.click(jsonButton);
+
+      expect(mockCreateObjectURL).toHaveBeenCalled();
+      expect(mockRevokeObjectURL).toHaveBeenCalled();
+    });
+
+    it('calls URL.createObjectURL when exporting CSV', () => {
+      render(
+        <AgentDetailPanel
+          agent={mockAgent}
+          activities={mockActivities}
+          isOpen={true}
+          onClose={onClose}
+        />
+      );
+
+      const exportButton = screen.getByLabelText('Export activity log');
+      fireEvent.click(exportButton);
+
+      const csvButton = screen.getByText('Export CSV');
+      fireEvent.click(csvButton);
+
+      expect(mockCreateObjectURL).toHaveBeenCalled();
+      expect(mockRevokeObjectURL).toHaveBeenCalled();
+    });
+
+    it('closes export menu after export', () => {
+      render(
+        <AgentDetailPanel
+          agent={mockAgent}
+          activities={mockActivities}
+          isOpen={true}
+          onClose={onClose}
+        />
+      );
+
+      const exportButton = screen.getByLabelText('Export activity log');
+      fireEvent.click(exportButton);
+
+      const jsonButton = screen.getByText('Export JSON');
+      fireEvent.click(jsonButton);
+
+      // Export menu should be closed
+      expect(screen.queryByText('Export JSON')).not.toBeInTheDocument();
+    });
+
+    it('shows check icon after successful export', async () => {
+      render(
+        <AgentDetailPanel
+          agent={mockAgent}
+          activities={mockActivities}
+          isOpen={true}
+          onClose={onClose}
+        />
+      );
+
+      const exportButton = screen.getByLabelText('Export activity log');
+      fireEvent.click(exportButton);
+
+      const jsonButton = screen.getByText('Export JSON');
+      fireEvent.click(jsonButton);
+
+      // Wait for state update
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      const checkIcon = screen.getByLabelText('Export activity log').querySelector('svg.lucide-check');
+      expect(checkIcon).toBeInTheDocument();
+    });
+  });
 });

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
-import { X, Copy, Check, Filter, FilterX } from 'lucide-react';
+import { X, Copy, Check, Filter, FilterX, Download } from 'lucide-react';
 import type { Agent } from '@virtual-office/shared';
 
 interface Activity {
@@ -63,11 +63,73 @@ export const AgentDetailPanel: React.FC<AgentDetailPanelProps> = ({
   onClose,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [exported, setExported] = useState(false);
+  const [showExportMenu, setShowExportMenu] = useState(false);
   const [typeFilter, setTypeFilter] = useState<ActivityType>('all');
   const [timeFilter, setTimeFilter] = useState<TimeRange>('all');
   const [searchKeyword, setSearchKeyword] = useState('');
   const panelRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
+
+  // Generate filename for export
+  const generateFilename = (format: 'json' | 'csv') => {
+    const agentName = agent?.name || 'unknown';
+    const date = new Date().toISOString().split('T')[0];
+    return `virtual-office-activity-${agentName}-${date}.${format}`;
+  };
+
+  // Export activities to JSON
+  const handleExportJSON = () => {
+    const data = JSON.stringify(filteredActivities, null, 2);
+    const blob = new Blob([data], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = generateFilename('json');
+    a.click();
+    URL.revokeObjectURL(url);
+    setShowExportMenu(false);
+    setExported(true);
+    setTimeout(() => setExported(false), 2000);
+  };
+
+  // Export activities to CSV
+  const handleExportCSV = () => {
+    // CSV headers
+    const headers = ['Timestamp', 'Agent', 'Type', 'Content', 'File Path'];
+
+    // Escape CSV value
+    const escapeCSV = (value: string) => {
+      if (value.includes(',') || value.includes('"') || value.includes('\n')) {
+        return `"${value.replace(/"/g, '""')}"`;
+      }
+      return value;
+    };
+
+    // Generate CSV rows
+    const rows = filteredActivities.map((activity) => [
+      new Date(activity.timestamp).toISOString(),
+      agent?.name || '',
+      activity.activity_type,
+      escapeCSV(activity.content.substring(0, 200)), // Truncate to 200 chars
+      escapeCSV(activity.file_path || ''),
+    ]);
+
+    // Combine headers and rows
+    const csv = [headers, ...rows].map((row) => row.join(',')).join('\n');
+
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = generateFilename('csv');
+    a.click();
+    URL.revokeObjectURL(url);
+    setShowExportMenu(false);
+    setExported(true);
+    setTimeout(() => setExported(false), 2000);
+  };
 
   // Filter activities based on current filters
   const filteredActivities = useMemo(() => {
@@ -127,13 +189,31 @@ export const AgentDetailPanel: React.FC<AgentDetailPanelProps> = ({
   useEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isOpen) {
-        onClose();
+        if (showExportMenu) {
+          setShowExportMenu(false);
+        } else {
+          onClose();
+        }
       }
     };
 
     document.addEventListener('keydown', handleEscape);
     return () => document.removeEventListener('keydown', handleEscape);
-  }, [isOpen, onClose]);
+  }, [isOpen, showExportMenu, onClose]);
+
+  // Close export menu when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setShowExportMenu(false);
+      }
+    };
+
+    if (showExportMenu) {
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => document.removeEventListener('mousedown', handleClickOutside);
+    }
+  }, [showExportMenu]);
 
   // Focus trap
   useEffect(() => {
@@ -226,6 +306,37 @@ export const AgentDetailPanel: React.FC<AgentDetailPanelProps> = ({
               </p>
             </div>
             <div className="flex items-center gap-2 ml-4">
+              {/* Export Button */}
+              <div className="relative" ref={exportMenuRef}>
+                <button
+                  onClick={() => setShowExportMenu(!showExportMenu)}
+                  className="p-2 rounded-md bg-surface-secondary hover:bg-surface-tertiary transition-colors duration-fast text-text-secondary hover:text-text-primary"
+                  title="Export activity log"
+                  aria-label="Export activity log"
+                >
+                  {exported ? (
+                    <Check className="w-5 h-5 text-green-500" />
+                  ) : (
+                    <Download className="w-5 h-5" />
+                  )}
+                </button>
+                {showExportMenu && (
+                  <div className="absolute top-full right-0 mt-2 w-32 bg-surface-primary border border-surface-tertiary rounded-md shadow-lg z-50 overflow-hidden">
+                    <button
+                      onClick={handleExportJSON}
+                      className="w-full px-4 py-2 text-left text-sm text-text-primary hover:bg-surface-secondary transition-colors"
+                    >
+                      Export JSON
+                    </button>
+                    <button
+                      onClick={handleExportCSV}
+                      className="w-full px-4 py-2 text-left text-sm text-text-primary hover:bg-surface-secondary transition-colors"
+                    >
+                      Export CSV
+                    </button>
+                  </div>
+                )}
+              </div>
               {/* Copy Button */}
               <button
                 onClick={handleCopyLog}
