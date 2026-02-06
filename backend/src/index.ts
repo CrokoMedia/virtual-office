@@ -4,6 +4,7 @@ import { Server } from 'socket.io';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import { AIOSConnector, AIOSEvent } from './aios-connector.js';
+import { ProjectScanner } from './project-scanner.js';
 
 dotenv.config();
 
@@ -18,8 +19,9 @@ const io = new Server(httpServer, {
   pingInterval: 25000,
 });
 
-// Initialize AIOS Connector
+// Initialize AIOS Connector and Project Scanner
 const aiosConnector = new AIOSConnector();
+const projectScanner = new ProjectScanner();
 
 // Middleware
 app.use(cors());
@@ -33,6 +35,56 @@ app.get('/health', (_req, res) => {
     aiosConnected: aiosConnector.getConnectionStatus(),
     aiosInstances: aiosConnector.getInstances().length,
   });
+});
+
+// Project discovery endpoints
+app.post('/api/projects/scan', async (req, res) => {
+  try {
+    const { directory, recursive = true, maxDepth = 3 } = req.body;
+
+    if (!directory) {
+      return res.status(400).json({ error: 'Directory path is required' });
+    }
+
+    const projects = await projectScanner.scanDirectory(directory, recursive, maxDepth);
+
+    res.json({
+      success: true,
+      directory,
+      projectsFound: projects.length,
+      projects,
+    });
+  } catch (error) {
+    console.error('Error scanning directory:', error);
+    res.status(500).json({
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to scan directory',
+    });
+  }
+});
+
+app.post('/api/projects/validate', async (req, res) => {
+  try {
+    const { path } = req.body;
+
+    if (!path) {
+      return res.status(400).json({ error: 'Project path is required' });
+    }
+
+    const validation = await projectScanner.validateProject(path);
+
+    res.json({
+      success: true,
+      path,
+      ...validation,
+    });
+  } catch (error) {
+    console.error('Error validating project:', error);
+    res.status(500).json({
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to validate project',
+    });
+  }
 });
 
 // AIOS event handling - broadcast to WebSocket clients

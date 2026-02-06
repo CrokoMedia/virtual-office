@@ -20,7 +20,11 @@ interface WebSocketState {
   // Agents state
   agents: Record<string, Agent>;
 
-  // Activities state (max 50 per agent for performance)
+  // Activities state (max 50 per agent per project for performance)
+  // Structure: projectId -> agentId -> ActivityItem[]
+  activitiesByProject: Record<string, Record<string, ActivityItem[]>>;
+
+  // Legacy activities (for backward compatibility - represents current/default project)
   activities: Record<string, ActivityItem[]>;
 
   // Current project
@@ -33,7 +37,9 @@ interface WebSocketState {
   setCurrentProject: (projectId: string) => void;
   updateAgentStatus: (agentId: string, status: AgentStatus) => void;
   setAgents: (agents: Agent[]) => void;
-  addActivity: (activity: AgentActivityEvent) => void;
+  addActivity: (activity: AgentActivityEvent, projectId?: string) => void;
+  clearActivitiesForProject: (projectId: string) => void;
+  getActivitiesForProject: (projectId: string) => Record<string, ActivityItem[]>;
   reset: () => void;
 }
 
@@ -53,13 +59,14 @@ const INITIAL_AGENTS: Agent[] = [
 
 const MAX_ACTIVITIES_PER_AGENT = 50;
 
-export const useWebSocketStore = create<WebSocketState>((set) => ({
+export const useWebSocketStore = create<WebSocketState>((set, get) => ({
   // Initial state
   connectionStatus: 'disconnected',
   aiosConnected: false,
   error: null,
   agents: Object.fromEntries(INITIAL_AGENTS.map((agent) => [agent.id, agent])),
   activities: {},
+  activitiesByProject: {},
   currentProjectId: null,
 
   // Actions
@@ -69,7 +76,15 @@ export const useWebSocketStore = create<WebSocketState>((set) => ({
 
   setAIOSConnected: (connected) => set({ aiosConnected: connected }),
 
-  setCurrentProject: (projectId) => set({ currentProjectId: projectId }),
+  setCurrentProject: (projectId) =>
+    set((state) => {
+      // When switching projects, update legacy activities to show current project's activities
+      const projectActivities = state.activitiesByProject[projectId] || {};
+      return {
+        currentProjectId: projectId,
+        activities: projectActivities,
+      };
+    }),
 
   updateAgentStatus: (agentId, status) =>
     set((state) => ({
@@ -88,9 +103,10 @@ export const useWebSocketStore = create<WebSocketState>((set) => ({
       agents: Object.fromEntries(agents.map((agent) => [agent.id, agent])),
     }),
 
-  addActivity: (activity) =>
+  addActivity: (activity, projectId) =>
     set((state) => {
-      const agentActivities = state.activities[activity.agent_id] || [];
+      const targetProjectId = projectId || state.currentProjectId || 'default';
+
       const newActivity: ActivityItem = {
         id: `${activity.agent_id}-${Date.now()}-${Math.random()}`,
         agent_id: activity.agent_id,
@@ -100,18 +116,55 @@ export const useWebSocketStore = create<WebSocketState>((set) => ({
         file_path: activity.file_path,
       };
 
-      // Keep only last MAX_ACTIVITIES_PER_AGENT for performance
-      const updatedActivities = [...agentActivities, newActivity].slice(
+      // Get existing activities for this project and agent
+      const projectActivities = state.activitiesByProject[targetProjectId] || {};
+      const agentActivities = projectActivities[activity.agent_id] || [];
+
+      // Add new activity and keep only last MAX_ACTIVITIES_PER_AGENT
+      const updatedAgentActivities = [...agentActivities, newActivity].slice(
         -MAX_ACTIVITIES_PER_AGENT
       );
 
+      const updatedProjectActivities = {
+        ...projectActivities,
+        [activity.agent_id]: updatedAgentActivities,
+      };
+
+      // Update activitiesByProject
+      const newActivitiesByProject = {
+        ...state.activitiesByProject,
+        [targetProjectId]: updatedProjectActivities,
+      };
+
+      // If this is the current project, also update legacy activities
+      const newActivities =
+        targetProjectId === state.currentProjectId ? updatedProjectActivities : state.activities;
+
       return {
-        activities: {
-          ...state.activities,
-          [activity.agent_id]: updatedActivities,
-        },
+        activitiesByProject: newActivitiesByProject,
+        activities: newActivities,
       };
     }),
+
+  clearActivitiesForProject: (projectId) =>
+    set((state) => {
+      const newActivitiesByProject = { ...state.activitiesByProject };
+      delete newActivitiesByProject[projectId];
+
+      // If clearing current project, also clear legacy activities
+      const newActivities =
+        projectId === state.currentProjectId ? {} : state.activities;
+
+      return {
+        activitiesByProject: newActivitiesByProject,
+        activities: newActivities,
+      };
+    }),
+
+  getActivitiesForProject: (projectId) => {
+    const state = get();
+    return state.activitiesByProject[projectId] || {};
+  },
 
   reset: () =>
     set({
@@ -120,6 +173,7 @@ export const useWebSocketStore = create<WebSocketState>((set) => ({
       error: null,
       agents: Object.fromEntries(INITIAL_AGENTS.map((agent) => [agent.id, agent])),
       activities: {},
+      activitiesByProject: {},
       currentProjectId: null,
     }),
 }));
