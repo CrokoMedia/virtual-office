@@ -39,10 +39,11 @@ describe('AgentWorkspace', () => {
     const agentQA: Agent = { id: 'qa-1', name: 'Quinn', role: 'qa', status: 'offline' };
 
     const { rerender } = render(<AgentWorkspace agent={agentDev} />);
-    expect(screen.getByText('💻')).toBeInTheDocument();
+    // Icon appears in header and potentially in chair (when online), so use getAllByText
+    expect(screen.getAllByText('💻').length).toBeGreaterThanOrEqual(1);
 
     rerender(<AgentWorkspace agent={agentQA} />);
-    expect(screen.getByText('🧪')).toBeInTheDocument();
+    expect(screen.getAllByText('🧪').length).toBeGreaterThanOrEqual(1);
   });
 
   it('should handle multi-word role names', () => {
