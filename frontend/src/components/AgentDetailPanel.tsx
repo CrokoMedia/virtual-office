@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { X, Copy, Check } from 'lucide-react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
+import { X, Copy, Check, Filter, FilterX } from 'lucide-react';
 import type { Agent } from '@virtual-office/shared';
 
 interface Activity {
@@ -53,6 +53,9 @@ function formatActivityForClipboard(activities: Activity[]): string {
     .join('\n---\n\n');
 }
 
+type ActivityType = 'code' | 'command' | 'file_operation' | 'tool_call' | 'all';
+type TimeRange = 'last_hour' | 'last_day' | 'all';
+
 export const AgentDetailPanel: React.FC<AgentDetailPanelProps> = ({
   agent,
   activities,
@@ -60,8 +63,65 @@ export const AgentDetailPanel: React.FC<AgentDetailPanelProps> = ({
   onClose,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [typeFilter, setTypeFilter] = useState<ActivityType>('all');
+  const [timeFilter, setTimeFilter] = useState<TimeRange>('all');
+  const [searchKeyword, setSearchKeyword] = useState('');
   const panelRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+
+  // Filter activities based on current filters
+  const filteredActivities = useMemo(() => {
+    return activities.filter((activity) => {
+      // Filter by type
+      if (typeFilter !== 'all' && activity.activity_type !== typeFilter) {
+        return false;
+      }
+
+      // Filter by time range
+      const now = new Date().getTime();
+      const activityTime = activity.timestamp.getTime();
+      if (timeFilter === 'last_hour' && now - activityTime > 3600000) {
+        return false;
+      }
+      if (timeFilter === 'last_day' && now - activityTime > 86400000) {
+        return false;
+      }
+
+      // Search by keyword
+      if (searchKeyword && !activity.content.toLowerCase().includes(searchKeyword.toLowerCase())) {
+        return false;
+      }
+
+      return true;
+    });
+  }, [activities, typeFilter, timeFilter, searchKeyword]);
+
+  // Highlight search keyword in text
+  const highlightKeyword = (text: string) => {
+    if (!searchKeyword) return text;
+
+    const regex = new RegExp(`(${searchKeyword})`, 'gi');
+    const parts = text.split(regex);
+
+    return parts.map((part, index) =>
+      regex.test(part) ? (
+        <mark key={index} className="bg-yellow-400 text-black">
+          {part}
+        </mark>
+      ) : (
+        part
+      )
+    );
+  };
+
+  // Clear all filters
+  const handleClearFilters = () => {
+    setTypeFilter('all');
+    setTimeFilter('all');
+    setSearchKeyword('');
+  };
+
+  const hasActiveFilters = typeFilter !== 'all' || timeFilter !== 'all' || searchKeyword !== '';
 
   // Close on ESC key
   useEffect(() => {
@@ -112,10 +172,10 @@ export const AgentDetailPanel: React.FC<AgentDetailPanelProps> = ({
     if (scrollContainerRef.current) {
       scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
     }
-  }, [activities]);
+  }, [filteredActivities]);
 
   const handleCopyLog = async () => {
-    const text = formatActivityForClipboard(activities);
+    const text = formatActivityForClipboard(filteredActivities);
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
@@ -162,7 +222,7 @@ export const AgentDetailPanel: React.FC<AgentDetailPanelProps> = ({
                 </span>
               </h2>
               <p id="panel-description" className="text-sm text-text-secondary">
-                Activity Log - Last {activities.length} operations
+                Activity Log - {filteredActivities.length} of {activities.length} operations
               </p>
             </div>
             <div className="flex items-center gap-2 ml-4">
@@ -191,17 +251,101 @@ export const AgentDetailPanel: React.FC<AgentDetailPanelProps> = ({
           </div>
         </div>
 
+        {/* Filter Controls */}
+        <div className="flex-shrink-0 px-6 py-4 border-b border-surface-secondary bg-surface-secondary space-y-3">
+          <div className="flex items-center gap-2 mb-2">
+            <Filter className="w-4 h-4 text-text-secondary" />
+            <span className="text-sm font-semibold text-text-primary">Filters</span>
+            {hasActiveFilters && (
+              <button
+                onClick={handleClearFilters}
+                className="ml-auto text-xs text-text-secondary hover:text-text-primary flex items-center gap-1 transition-colors"
+                title="Clear all filters"
+              >
+                <FilterX className="w-3 h-3" />
+                Clear Filters
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            {/* Type Filter */}
+            <div>
+              <label htmlFor="type-filter" className="text-xs text-text-secondary block mb-1">
+                Type
+              </label>
+              <select
+                id="type-filter"
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value as ActivityType)}
+                className="w-full px-2 py-1 text-xs bg-surface-primary border border-surface-tertiary rounded text-text-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="all">All Types</option>
+                <option value="code">Code</option>
+                <option value="command">Command</option>
+                <option value="file_operation">File Operation</option>
+                <option value="tool_call">Tool Call</option>
+              </select>
+            </div>
+
+            {/* Time Range Filter */}
+            <div>
+              <label htmlFor="time-filter" className="text-xs text-text-secondary block mb-1">
+                Time Range
+              </label>
+              <select
+                id="time-filter"
+                value={timeFilter}
+                onChange={(e) => setTimeFilter(e.target.value as TimeRange)}
+                className="w-full px-2 py-1 text-xs bg-surface-primary border border-surface-tertiary rounded text-text-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="all">All Time</option>
+                <option value="last_hour">Last Hour</option>
+                <option value="last_day">Last 24 Hours</option>
+              </select>
+            </div>
+
+            {/* Search Input */}
+            <div>
+              <label htmlFor="search-filter" className="text-xs text-text-secondary block mb-1">
+                Search
+              </label>
+              <input
+                id="search-filter"
+                type="text"
+                value={searchKeyword}
+                onChange={(e) => setSearchKeyword(e.target.value)}
+                placeholder="Keyword..."
+                className="w-full px-2 py-1 text-xs bg-surface-primary border border-surface-tertiary rounded text-text-primary placeholder-text-tertiary focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+          </div>
+        </div>
+
         {/* Activity Log */}
         <div
           ref={scrollContainerRef}
           className="flex-1 overflow-y-auto p-6 space-y-4 scrollbar-thin scrollbar-thumb-surface-tertiary scrollbar-track-transparent"
         >
-          {activities.length === 0 ? (
-            <div className="flex items-center justify-center h-full text-text-tertiary">
-              No activity yet
+          {filteredActivities.length === 0 ? (
+            <div className="flex flex-col items-center justify-center h-full text-text-tertiary text-center p-6">
+              <FilterX className="w-12 h-12 mb-3 opacity-50" />
+              <p className="text-sm">
+                {hasActiveFilters
+                  ? 'No activities match your filters'
+                  : 'No activity yet'}
+              </p>
+              {hasActiveFilters && (
+                <button
+                  onClick={handleClearFilters}
+                  className="mt-3 text-xs text-blue-500 hover:underline"
+                >
+                  Clear filters
+                </button>
+              )}
             </div>
           ) : (
-            activities.map((activity) => (
+            filteredActivities.map((activity) => (
               <div
                 key={activity.id}
                 className="bg-surface-secondary rounded-lg p-4 space-y-2 animate-fade-in motion-reduce:animate-none"
@@ -232,7 +376,7 @@ export const AgentDetailPanel: React.FC<AgentDetailPanelProps> = ({
 
                 {/* Content */}
                 <pre className="text-sm font-mono text-text-primary whitespace-pre-wrap break-words bg-[#1e1e1e] p-3 rounded overflow-x-auto">
-                  {activity.content}
+                  {highlightKeyword(activity.content)}
                 </pre>
               </div>
             ))

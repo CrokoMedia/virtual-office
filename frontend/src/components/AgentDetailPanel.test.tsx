@@ -225,7 +225,7 @@ describe('AgentDetailPanel', () => {
       />
     );
 
-    expect(screen.getByText(/Last 3 operations/)).toBeInTheDocument();
+    expect(screen.getByText(/3 of 3 operations/)).toBeInTheDocument();
   });
 
   it('applies slide-in-right animation class', () => {
@@ -240,5 +240,226 @@ describe('AgentDetailPanel', () => {
 
     const panel = container.querySelector('.animate-slide-in-right');
     expect(panel).toBeInTheDocument();
+  });
+
+  describe('Activity Filtering', () => {
+    it('filters activities by type', () => {
+      render(
+        <AgentDetailPanel
+          agent={mockAgent}
+          activities={mockActivities}
+          isOpen={true}
+          onClose={onClose}
+        />
+      );
+
+      // Initially shows all activities
+      expect(screen.getByText(/console.log/)).toBeInTheDocument();
+      expect(screen.getByText(/npm test/)).toBeInTheDocument();
+
+      // Filter by "code" type
+      const typeFilter = screen.getByLabelText('Type') as HTMLSelectElement;
+      fireEvent.change(typeFilter, { target: { value: 'code' } });
+
+      // Should show only code activities
+      expect(screen.getByText(/console.log/)).toBeInTheDocument();
+      expect(screen.queryByText(/npm test/)).not.toBeInTheDocument();
+    });
+
+    it('filters activities by time range', () => {
+      const oldActivity = {
+        id: '4',
+        activity_type: 'code' as const,
+        content: 'Old activity',
+        timestamp: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000), // 2 days ago
+      };
+
+      const recentActivity = {
+        id: '5',
+        activity_type: 'code' as const,
+        content: 'Recent activity',
+        timestamp: new Date(Date.now() - 30 * 60 * 1000), // 30 minutes ago
+      };
+
+      render(
+        <AgentDetailPanel
+          agent={mockAgent}
+          activities={[oldActivity, recentActivity]}
+          isOpen={true}
+          onClose={onClose}
+        />
+      );
+
+      // Filter by "last hour"
+      const timeFilter = screen.getByLabelText('Time Range') as HTMLSelectElement;
+      fireEvent.change(timeFilter, { target: { value: 'last_hour' } });
+
+      // Should show only recent activity
+      expect(screen.getByText(/Recent activity/)).toBeInTheDocument();
+      expect(screen.queryByText(/Old activity/)).not.toBeInTheDocument();
+    });
+
+    it('filters activities by search keyword', () => {
+      render(
+        <AgentDetailPanel
+          agent={mockAgent}
+          activities={mockActivities}
+          isOpen={true}
+          onClose={onClose}
+        />
+      );
+
+      // Search for "test"
+      const searchInput = screen.getByLabelText('Search') as HTMLInputElement;
+      fireEvent.change(searchInput, { target: { value: 'test' } });
+
+      // Should show filtered count (only 1 activity matches "test")
+      expect(screen.getByText(/1 of 3 operations/)).toBeInTheDocument();
+
+      // Should not show activities without "test"
+      expect(screen.queryByText(/console.log/)).not.toBeInTheDocument();
+    });
+
+    it('highlights search keyword in activity content', () => {
+      render(
+        <AgentDetailPanel
+          agent={mockAgent}
+          activities={mockActivities}
+          isOpen={true}
+          onClose={onClose}
+        />
+      );
+
+      // Search for "test"
+      const searchInput = screen.getByLabelText('Search');
+      fireEvent.change(searchInput, { target: { value: 'test' } });
+
+      // Check that "test" is highlighted (wrapped in <mark>)
+      const highlighted = screen.getByText(/test/).closest('pre');
+      expect(highlighted?.innerHTML).toContain('<mark');
+    });
+
+    it('shows empty state when filters produce no results', () => {
+      render(
+        <AgentDetailPanel
+          agent={mockAgent}
+          activities={mockActivities}
+          isOpen={true}
+          onClose={onClose}
+        />
+      );
+
+      // Search for something that doesn't exist
+      const searchInput = screen.getByLabelText('Search');
+      fireEvent.change(searchInput, { target: { value: 'nonexistent' } });
+
+      expect(screen.getByText(/No activities match your filters/)).toBeInTheDocument();
+    });
+
+    it('clears all filters when clear button is clicked', () => {
+      render(
+        <AgentDetailPanel
+          agent={mockAgent}
+          activities={mockActivities}
+          isOpen={true}
+          onClose={onClose}
+        />
+      );
+
+      // Apply filters
+      const typeFilter = screen.getByLabelText('Type') as HTMLSelectElement;
+      const timeFilter = screen.getByLabelText('Time Range') as HTMLSelectElement;
+      const searchInput = screen.getByLabelText('Search') as HTMLInputElement;
+
+      fireEvent.change(typeFilter, { target: { value: 'code' } });
+      fireEvent.change(timeFilter, { target: { value: 'last_hour' } });
+      fireEvent.change(searchInput, { target: { value: 'test' } });
+
+      // Clear filters
+      const clearButton = screen.getByText(/Clear Filters/);
+      fireEvent.click(clearButton);
+
+      // All filters should be reset
+      expect(typeFilter.value).toBe('all');
+      expect(timeFilter.value).toBe('all');
+      expect(searchInput.value).toBe('');
+    });
+
+    it('shows clear filters button only when filters are active', () => {
+      render(
+        <AgentDetailPanel
+          agent={mockAgent}
+          activities={mockActivities}
+          isOpen={true}
+          onClose={onClose}
+        />
+      );
+
+      // Initially, clear button should not be visible
+      expect(screen.queryByText(/Clear Filters/)).not.toBeInTheDocument();
+
+      // Apply a filter
+      const typeFilter = screen.getByLabelText('Type');
+      fireEvent.change(typeFilter, { target: { value: 'code' } });
+
+      // Clear button should now be visible
+      expect(screen.getByText(/Clear Filters/)).toBeInTheDocument();
+    });
+
+    it('updates activity count in header based on filters', () => {
+      render(
+        <AgentDetailPanel
+          agent={mockAgent}
+          activities={mockActivities}
+          isOpen={true}
+          onClose={onClose}
+        />
+      );
+
+      // Initially shows all activities
+      expect(screen.getByText(/3 of 3 operations/)).toBeInTheDocument();
+
+      // Apply filter
+      const typeFilter = screen.getByLabelText('Type');
+      fireEvent.change(typeFilter, { target: { value: 'code' } });
+
+      // Should show filtered count
+      expect(screen.getByText(/1 of 3 operations/)).toBeInTheDocument();
+    });
+
+    it('applies multiple filters simultaneously', () => {
+      const allActivities = [
+        ...mockActivities,
+        {
+          id: '4',
+          activity_type: 'code' as const,
+          content: 'Another test',
+          timestamp: new Date(Date.now() - 30 * 60 * 1000), // 30 minutes ago
+        },
+      ];
+
+      render(
+        <AgentDetailPanel
+          agent={mockAgent}
+          activities={allActivities}
+          isOpen={true}
+          onClose={onClose}
+        />
+      );
+
+      // Apply type filter
+      const typeFilter = screen.getByLabelText('Type');
+      fireEvent.change(typeFilter, { target: { value: 'code' } });
+
+      // Apply search filter
+      const searchInput = screen.getByLabelText('Search');
+      fireEvent.change(searchInput, { target: { value: 'test' } });
+
+      // Should show only activities that match both filters (1 of 4)
+      expect(screen.getByText(/1 of 4 operations/)).toBeInTheDocument();
+
+      // Should not show activities that don't match both filters
+      expect(screen.queryByText(/console.log/)).not.toBeInTheDocument();
+    });
   });
 });
