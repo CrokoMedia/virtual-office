@@ -1,0 +1,14 @@
+[
+  {
+    "id": "local-dev",
+    "connection_string": "ws://localhost:9000",
+    "type": "local",
+    "description": "Local AIOS instance for development"
+  },
+  {
+    "id": "project-alpha",
+    "connection_string": "ws://localhost:9001",
+    "type": "local",
+    "description": "AIOS instance for Project Alpha"
+  }
+]
