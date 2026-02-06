@@ -68,9 +68,147 @@ export const AgentDetailPanel: React.FC<AgentDetailPanelProps> = ({
   const [typeFilter, setTypeFilter] = useState<ActivityType>('all');
   const [timeFilter, setTimeFilter] = useState<TimeRange>('all');
   const [searchKeyword, setSearchKeyword] = useState('');
+  const [commandInput, setCommandInput] = useState('');
+  const [commandHistory, setCommandHistory] = useState<string[]>([]);
+  const [historyIndex, setHistoryIndex] = useState(-1);
+  const [commandError, setCommandError] = useState('');
+  const [commandExecuting, setCommandExecuting] = useState(false);
+  const [rateLimitRemaining, setRateLimitRemaining] = useState(10);
+  const [rateLimitResetTime, setRateLimitResetTime] = useState<Date | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const exportMenuRef = useRef<HTMLDivElement>(null);
+  const commandInputRef = useRef<HTMLInputElement>(null);
+
+  // Command whitelist (from FR19)
+  const ALLOWED_COMMANDS = [
+    '*help',
+    '*exit',
+    '*status',
+    '*backlog-review',
+    '*backlog-summary',
+    '*validate-story-draft',
+    '*execute-checklist',
+    '*guide',
+  ];
+
+  // Commands requiring confirmation
+  const DESTRUCTIVE_COMMANDS = ['*exit', '*backlog-add'];
+
+  // Rate limiting: Reset every minute
+  useEffect(() => {
+    const resetTimer = setInterval(() => {
+      setRateLimitRemaining(10);
+      setRateLimitResetTime(null);
+    }, 60000); // 60 seconds
+
+    return () => clearInterval(resetTimer);
+  }, []);
+
+  // Handle command submission
+  const handleCommandSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedCommand = commandInput.trim();
+
+    // Validate command is not empty
+    if (!trimmedCommand) {
+      setCommandError('Please enter a command');
+      return;
+    }
+
+    // Validate command starts with *
+    if (!trimmedCommand.startsWith('*')) {
+      setCommandError('Commands must start with *. Type *help for available commands.');
+      return;
+    }
+
+    // Check rate limiting
+    if (rateLimitRemaining <= 0) {
+      setCommandError(
+        `Rate limit exceeded. Try again in ${
+          rateLimitResetTime ? Math.ceil((rateLimitResetTime.getTime() - Date.now()) / 1000) : 60
+        } seconds.`
+      );
+      return;
+    }
+
+    // Extract base command (without arguments)
+    const baseCommand = trimmedCommand.split(' ')[0];
+
+    // Validate against whitelist
+    if (!ALLOWED_COMMANDS.includes(baseCommand)) {
+      setCommandError(
+        `Command "${baseCommand}" not recognized. Type *help for available commands.`
+      );
+      return;
+    }
+
+    // Check if destructive command requires confirmation
+    if (DESTRUCTIVE_COMMANDS.includes(baseCommand)) {
+      const confirmed = window.confirm(
+        `Are you sure you want to execute "${trimmedCommand}"? This action may have consequences.`
+      );
+      if (!confirmed) {
+        setCommandError('Command cancelled');
+        return;
+      }
+    }
+
+    // Clear error
+    setCommandError('');
+
+    // Update rate limiting
+    setRateLimitRemaining((prev) => prev - 1);
+    if (rateLimitRemaining === 10) {
+      setRateLimitResetTime(new Date(Date.now() + 60000));
+    }
+
+    // Add to history (keep last 20)
+    setCommandHistory((prev) => [...prev, trimmedCommand].slice(-20));
+    setHistoryIndex(-1);
+
+    // Execute command (simulate for MVP)
+    setCommandExecuting(true);
+    console.log(`Executing command: ${trimmedCommand} for agent: ${agent?.id}`);
+
+    // Simulate command execution
+    setTimeout(() => {
+      setCommandExecuting(false);
+      setCommandInput('');
+
+      // Simulate command response
+      const response = {
+        type: 'command_response',
+        command: trimmedCommand,
+        agent_id: agent?.id,
+        status: 'success',
+        output: `Command "${trimmedCommand}" executed successfully`,
+        timestamp: new Date(),
+      };
+      console.log('Command response:', response);
+    }, 500);
+  };
+
+  // Handle keyboard navigation in command input
+  const handleCommandKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (commandHistory.length === 0) return;
+
+      const newIndex =
+        historyIndex === -1 ? commandHistory.length - 1 : Math.max(0, historyIndex - 1);
+      setHistoryIndex(newIndex);
+      setCommandInput(commandHistory[newIndex]);
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (historyIndex === -1) return;
+
+      const newIndex =
+        historyIndex === commandHistory.length - 1 ? -1 : historyIndex + 1;
+      setHistoryIndex(newIndex);
+      setCommandInput(newIndex === -1 ? '' : commandHistory[newIndex]);
+    }
+  };
 
   // Generate filename for export
   const generateFilename = (format: 'json' | 'csv') => {
@@ -493,6 +631,57 @@ export const AgentDetailPanel: React.FC<AgentDetailPanelProps> = ({
             ))
           )}
         </div>
+
+        {/* Command Input (only visible when agent is online) */}
+        {agent.status === 'online' && (
+          <div className="flex-shrink-0 p-4 border-t border-surface-secondary bg-surface-primary">
+            <form onSubmit={handleCommandSubmit} className="space-y-2">
+              <div className="flex items-center gap-2">
+                <div className="flex-1 relative">
+                  <input
+                    ref={commandInputRef}
+                    type="text"
+                    value={commandInput}
+                    onChange={(e) => setCommandInput(e.target.value)}
+                    onKeyDown={handleCommandKeyDown}
+                    placeholder="Type command (e.g., *help, *status)..."
+                    className="w-full px-3 py-2 pr-20 text-sm bg-surface-secondary border border-surface-tertiary rounded text-text-primary placeholder-text-tertiary focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
+                    disabled={commandExecuting}
+                    aria-label="Agent command input"
+                    aria-describedby="command-help"
+                  />
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-text-tertiary">
+                    {rateLimitRemaining}/10
+                  </span>
+                </div>
+                <button
+                  type="submit"
+                  disabled={commandExecuting || !commandInput.trim()}
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-surface-tertiary disabled:text-text-tertiary text-white text-sm rounded transition-colors font-semibold"
+                  aria-label="Execute command"
+                >
+                  {commandExecuting ? 'Executing...' : 'Send'}
+                </button>
+              </div>
+
+              {/* Error Message */}
+              {commandError && (
+                <div
+                  className="text-xs text-red-500 bg-red-500 bg-opacity-10 px-3 py-2 rounded"
+                  role="alert"
+                >
+                  {commandError}
+                </div>
+              )}
+
+              {/* Helper Text */}
+              <div id="command-help" className="text-xs text-text-tertiary">
+                Press ↑/↓ to navigate command history • Type *help for available commands •{' '}
+                {rateLimitRemaining} commands remaining
+              </div>
+            </form>
+          </div>
+        )}
       </div>
     </>
   );

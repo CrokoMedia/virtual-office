@@ -575,4 +575,192 @@ describe('AgentDetailPanel', () => {
       expect(checkIcon).toBeInTheDocument();
     });
   });
+
+  describe('Command Execution', () => {
+    it('shows command input when agent is online', () => {
+      render(
+        <AgentDetailPanel
+          agent={mockAgent}
+          activities={mockActivities}
+          isOpen={true}
+          onClose={onClose}
+        />
+      );
+
+      const commandInput = screen.getByLabelText('Agent command input');
+      expect(commandInput).toBeInTheDocument();
+      expect(screen.getByText('Send')).toBeInTheDocument();
+    });
+
+    it('does not show command input when agent is offline', () => {
+      const offlineAgent = { ...mockAgent, status: 'offline' as const };
+      render(
+        <AgentDetailPanel
+          agent={offlineAgent}
+          activities={mockActivities}
+          isOpen={true}
+          onClose={onClose}
+        />
+      );
+
+      expect(screen.queryByLabelText('Agent command input')).not.toBeInTheDocument();
+    });
+
+    it('validates command starts with asterisk', () => {
+      render(
+        <AgentDetailPanel
+          agent={mockAgent}
+          activities={mockActivities}
+          isOpen={true}
+          onClose={onClose}
+        />
+      );
+
+      const commandInput = screen.getByLabelText('Agent command input');
+      const sendButton = screen.getByText('Send');
+
+      fireEvent.change(commandInput, { target: { value: 'help' } });
+      fireEvent.click(sendButton);
+
+      expect(screen.getByText(/Commands must start with/)).toBeInTheDocument();
+    });
+
+    it('validates command against whitelist', () => {
+      render(
+        <AgentDetailPanel
+          agent={mockAgent}
+          activities={mockActivities}
+          isOpen={true}
+          onClose={onClose}
+        />
+      );
+
+      const commandInput = screen.getByLabelText('Agent command input');
+      const sendButton = screen.getByText('Send');
+
+      fireEvent.change(commandInput, { target: { value: '*invalidcommand' } });
+      fireEvent.click(sendButton);
+
+      expect(screen.getByText(/not recognized/)).toBeInTheDocument();
+    });
+
+    it('accepts valid commands', async () => {
+      render(
+        <AgentDetailPanel
+          agent={mockAgent}
+          activities={mockActivities}
+          isOpen={true}
+          onClose={onClose}
+        />
+      );
+
+      const commandInput = screen.getByLabelText('Agent command input') as HTMLInputElement;
+      const sendButton = screen.getByText('Send');
+
+      fireEvent.change(commandInput, { target: { value: '*help' } });
+      fireEvent.click(sendButton);
+
+      // Wait for async command execution
+      await new Promise((resolve) => setTimeout(resolve, 600));
+
+      // Command should be cleared after execution
+      expect(commandInput.value).toBe('');
+    });
+
+    it('navigates command history with arrow keys', async () => {
+      render(
+        <AgentDetailPanel
+          agent={mockAgent}
+          activities={mockActivities}
+          isOpen={true}
+          onClose={onClose}
+        />
+      );
+
+      const commandInput = screen.getByLabelText('Agent command input') as HTMLInputElement;
+      const sendButton = screen.getByText('Send');
+
+      // Execute first command
+      fireEvent.change(commandInput, { target: { value: '*help' } });
+      fireEvent.click(sendButton);
+
+      // Wait for async execution
+      await new Promise((resolve) => setTimeout(resolve, 600));
+
+      // Execute second command
+      fireEvent.change(commandInput, { target: { value: '*status' } });
+      fireEvent.click(sendButton);
+
+      // Wait for async execution
+      await new Promise((resolve) => setTimeout(resolve, 600));
+
+      // Navigate back with arrow up
+      fireEvent.keyDown(commandInput, { key: 'ArrowUp' });
+      expect(commandInput.value).toBe('*status');
+
+      fireEvent.keyDown(commandInput, { key: 'ArrowUp' });
+      expect(commandInput.value).toBe('*help');
+
+      // Navigate forward with arrow down
+      fireEvent.keyDown(commandInput, { key: 'ArrowDown' });
+      expect(commandInput.value).toBe('*status');
+    });
+
+    it('shows rate limit counter', () => {
+      render(
+        <AgentDetailPanel
+          agent={mockAgent}
+          activities={mockActivities}
+          isOpen={true}
+          onClose={onClose}
+        />
+      );
+
+      expect(screen.getByText('10/10')).toBeInTheDocument();
+      expect(screen.getByText(/10 commands remaining/)).toBeInTheDocument();
+    });
+
+    it('decrements rate limit after command execution', () => {
+      render(
+        <AgentDetailPanel
+          agent={mockAgent}
+          activities={mockActivities}
+          isOpen={true}
+          onClose={onClose}
+        />
+      );
+
+      const commandInput = screen.getByLabelText('Agent command input');
+      const sendButton = screen.getByText('Send');
+
+      fireEvent.change(commandInput, { target: { value: '*help' } });
+      fireEvent.click(sendButton);
+
+      expect(screen.getByText('9/10')).toBeInTheDocument();
+    });
+
+    it('shows confirmation dialog for destructive commands', () => {
+      const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+
+      render(
+        <AgentDetailPanel
+          agent={mockAgent}
+          activities={mockActivities}
+          isOpen={true}
+          onClose={onClose}
+        />
+      );
+
+      const commandInput = screen.getByLabelText('Agent command input');
+      const sendButton = screen.getByText('Send');
+
+      fireEvent.change(commandInput, { target: { value: '*exit' } });
+      fireEvent.click(sendButton);
+
+      expect(confirmSpy).toHaveBeenCalled();
+      expect(screen.getByText(/cancelled/)).toBeInTheDocument();
+
+      confirmSpy.mockRestore();
+    });
+  });
 });
