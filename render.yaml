@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: virtual-office-backend
+    env: node
+    region: oregon
+    plan: free
+    buildCommand: npm install && npm run build --workspace=backend
+    startCommand: npm run start --workspace=backend
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3001
+      - key: CORS_ORIGIN
+        generateValue: true
+    healthCheckPath: /health
