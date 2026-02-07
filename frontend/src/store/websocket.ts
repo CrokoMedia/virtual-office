@@ -2,13 +2,14 @@ import { create } from 'zustand';
 import type { Agent, AgentStatus, AgentActivityEvent } from '@virtual-office/shared';
 import type { ConnectionStatus } from '../services/websocket';
 
-interface ActivityItem {
+export interface ActivityItem {
   id: string;
   agent_id: string;
   activity_type: 'code' | 'command' | 'file_operation' | 'tool_call';
   content: string;
   timestamp: Date;
   file_path?: string;
+  activity?: string;
 }
 
 interface WebSocketState {

@@ -118,6 +118,17 @@ export const Settings: React.FC<SettingsProps> = ({ isOpen, onClose }) => {
               <FolderCog className="w-4 h-4" />
               Manage Projects
             </button>
+            <button
+              onClick={() => setActiveTab('license')}
+              className={`flex items-center gap-2 px-4 py-2 text-sm font-medium transition-colors border-b-2 ${
+                activeTab === 'license'
+                  ? 'border-blue-500 text-text-primary'
+                  : 'border-transparent text-text-secondary hover:text-text-primary'
+              }`}
+            >
+              <Key className="w-4 h-4" />
+              License
+            </button>
           </div>
         </div>
 
@@ -230,6 +241,8 @@ export const Settings: React.FC<SettingsProps> = ({ isOpen, onClose }) => {
           {activeTab === 'discover' && <ProjectScanner />}
 
           {activeTab === 'projects' && <ProjectManagement />}
+
+          {activeTab === 'license' && <LicenseManager />}
         </div>
       </div>
     </>

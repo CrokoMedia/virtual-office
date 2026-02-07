@@ -1,22 +1,64 @@
-import React, { ReactNode } from 'react';
+import React, { ReactNode, useState, useEffect } from 'react';
 import { Lock, Zap } from 'lucide-react';
 import { useLicenseStore } from '../store/license';
+import { useUpgradePromptStore } from '../store/upgrades';
 import type { License } from '@virtual-office/shared';
+import { UpgradePrompt } from './UpgradePrompt';
 
 interface FeatureGateProps {
   feature: keyof License['features'];
   children: ReactNode;
   fallback?: ReactNode;
   showUpgradePrompt?: boolean;
+  featureName?: string;
+  featureDescription?: string;
 }
+
+const FEATURE_NAMES: Record<keyof License['features'], { name: string; description: string }> = {
+  multiProject: {
+    name: 'Multi-Project Workspace',
+    description: 'Switch between multiple AIOS projects seamlessly in one workspace.',
+  },
+  activityExport: {
+    name: 'Activity Export',
+    description: 'Export activity logs and reports for archiving and analysis.',
+  },
+  advancedFiltering: {
+    name: 'Advanced Filtering',
+    description: 'Filter activities by agent, project, time range, and custom criteria.',
+  },
+  teamViews: {
+    name: 'Team Collaboration Views',
+    description: 'See what your team members are working on in real-time.',
+  },
+  customBranding: {
+    name: 'Custom Branding',
+    description: 'Customize the interface with your company logo and colors.',
+  },
+  prioritySupport: {
+    name: 'Priority Support',
+    description: 'Get priority email and chat support from our team.',
+  },
+};
 
 export const FeatureGate: React.FC<FeatureGateProps> = ({
   feature,
   children,
   fallback,
   showUpgradePrompt = true,
+  featureName,
+  featureDescription,
 }) => {
   const hasFeature = useLicenseStore((state) => state.hasFeature(feature));
+  const canShowPrompt = useUpgradePromptStore((state) => state.canShowPrompt(feature));
+  const [showPrompt, setShowPrompt] = useState(false);
+
+  // Auto-show prompt when feature is first blocked (only if allowed)
+  useEffect(() => {
+    if (!hasFeature && showUpgradePrompt && canShowPrompt) {
+      setShowPrompt(true);
+    }
+  }, [hasFeature, showUpgradePrompt, canShowPrompt]);
 
   if (hasFeature) {
     return <>{children}</>;
@@ -26,29 +68,22 @@ export const FeatureGate: React.FC<FeatureGateProps> = ({
     return <>{fallback}</>;
   }
 
-  if (showUpgradePrompt) {
+  const featureInfo = FEATURE_NAMES[feature];
+  const displayName = featureName || featureInfo.name;
+  const displayDescription = featureDescription || featureInfo.description;
+
+  if (showUpgradePrompt && showPrompt) {
     return (
       <div className="relative">
         <div className="pointer-events-none opacity-50 blur-sm">{children}</div>
-        <div className="absolute inset-0 flex items-center justify-center">
-          <div className="bg-surface-primary border-2 border-blue-500 rounded-lg p-6 shadow-xl max-w-sm">
-            <div className="flex items-center gap-3 mb-3">
-              <div className="p-2 bg-blue-500 bg-opacity-20 rounded-lg">
-                <Zap className="w-6 h-6 text-blue-500" />
-              </div>
-              <h3 className="text-lg font-semibold text-text-primary">Enterprise Feature</h3>
-            </div>
-            <p className="text-sm text-text-secondary mb-4">
-              This feature is available in the Enterprise edition.
-            </p>
-            <a
-              href="https://virtualoffice.dev/pricing"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="block w-full px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm rounded transition-colors font-semibold text-center"
-            >
-              Upgrade to Enterprise
-            </a>
+        <div className="absolute inset-0 flex items-center justify-center p-4">
+          <div className="max-w-sm">
+            <UpgradePrompt
+              featureId={feature}
+              featureName={displayName}
+              featureDescription={displayDescription}
+              onClose={() => setShowPrompt(false)}
+            />
           </div>
         </div>
       </div>

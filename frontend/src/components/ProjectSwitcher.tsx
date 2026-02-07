@@ -1,14 +1,19 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { ChevronDown, FolderOpen } from 'lucide-react';
+import { ChevronDown, FolderOpen, Lock } from 'lucide-react';
 import { useProjectStore } from '../store/projects';
+import { useLicenseStore } from '../store/license';
 
 export const ProjectSwitcher: React.FC = () => {
   const { projects, activeProjectId, setActiveProject } = useProjectStore();
+  const hasMultiProjectFeature = useLicenseStore((state) => state.hasFeature('multiProject'));
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const activeProjects = projects.filter((p) => !p.isArchived);
   const activeProject = activeProjects.find((p) => p.id === activeProjectId);
+
+  // Check if user is trying to use multi-project without license
+  const needsUpgrade = activeProjects.length > 1 && !hasMultiProjectFeature;
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -41,6 +46,7 @@ export const ProjectSwitcher: React.FC = () => {
         className="flex items-center gap-2 px-4 py-2 bg-surface-secondary hover:bg-surface-tertiary rounded-md transition-colors text-text-primary text-sm min-w-[200px] justify-between"
         aria-label="Switch project"
         aria-expanded={isOpen}
+        disabled={needsUpgrade}
       >
         <div className="flex items-center gap-2 flex-1 overflow-hidden">
           <FolderOpen className="w-4 h-4 text-text-secondary flex-shrink-0" />
@@ -48,11 +54,41 @@ export const ProjectSwitcher: React.FC = () => {
             {activeProject ? activeProject.name : 'Select Project'}
           </span>
         </div>
-        <ChevronDown className={`w-4 h-4 text-text-secondary transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+        {needsUpgrade ? (
+          <Lock className="w-4 h-4 text-yellow-500" />
+        ) : (
+          <ChevronDown className={`w-4 h-4 text-text-secondary transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+        )}
       </button>
 
+      {/* Upgrade Prompt for Multi-Project */}
+      {needsUpgrade && (
+        <div className="absolute top-full right-0 mt-2 w-80 bg-surface-primary border-2 border-blue-500 rounded-md shadow-xl z-50 p-4">
+          <div className="flex items-start gap-3 mb-3">
+            <Lock className="w-5 h-5 text-blue-500 flex-shrink-0 mt-0.5" />
+            <div>
+              <h3 className="text-sm font-semibold text-text-primary mb-1">
+                Multi-Project Access (Enterprise)
+              </h3>
+              <p className="text-xs text-text-secondary mb-3">
+                You have {activeProjects.length} projects. The Open Source edition supports 1 project at a time.
+                Upgrade to Enterprise to switch between multiple projects.
+              </p>
+              <a
+                href="https://virtualoffice.dev/pricing"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-block px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs rounded transition-colors font-semibold"
+              >
+                Upgrade to Enterprise
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Dropdown */}
-      {isOpen && (
+      {isOpen && !needsUpgrade && (
         <div className="absolute top-full right-0 mt-2 w-64 bg-surface-primary border border-surface-tertiary rounded-md shadow-lg z-50 overflow-hidden">
           <div className="max-h-80 overflow-y-auto">
             {activeProjects.map((project) => (
